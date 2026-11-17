@@ -31,6 +31,9 @@ grant insert on public.clients to anon;
 grant insert on public.bookings to anon;
 grant select on public.clients to authenticated;
 grant select on public.bookings to authenticated;
+revoke update on public.bookings from anon, authenticated;
+revoke update (status) on public.bookings from anon, authenticated;
+grant update (status) on public.bookings to authenticated;
 
 drop policy if exists "Website can register clients" on public.clients;
 create policy "Website can register clients"
@@ -73,6 +76,23 @@ on public.bookings
 for select
 to authenticated
 using (lower(coalesce(auth.jwt() ->> 'email', '')) = 'amanigiovanni1@gmail.com');
+
+drop policy if exists "Staff can update booking status" on public.bookings;
+create policy "Staff can update booking status"
+on public.bookings
+for update
+to authenticated
+using (
+    lower(coalesce(auth.jwt() ->> 'email', '')) = 'amanigiovanni1@gmail.com'
+    or coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'staff'
+)
+with check (
+    (
+        lower(coalesce(auth.jwt() ->> 'email', '')) = 'amanigiovanni1@gmail.com'
+        or coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'staff'
+    )
+    and status in ('confirmed', 'cancelled')
+);
 
 create or replace function public.get_staff_bookings()
 returns setof public.bookings

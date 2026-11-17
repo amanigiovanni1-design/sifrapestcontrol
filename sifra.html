@@ -433,9 +433,9 @@
                     <div class="overflow-x-auto">
                         <table class="w-full text-left text-sm">
                             <thead class="bg-gray-50 text-gray-600"><tr>
-                                <th class="px-5 py-3">Name</th><th class="px-5 py-3">Contact</th><th class="px-5 py-3">Service</th><th class="px-5 py-3">Preferred date</th><th class="px-5 py-3">Time</th><th class="px-5 py-3">Status</th><th class="px-5 py-3">Requested</th>
+                                <th class="px-5 py-3">Name</th><th class="px-5 py-3">Contact</th><th class="px-5 py-3">Service</th><th class="px-5 py-3">Preferred date</th><th class="px-5 py-3">Time</th><th class="px-5 py-3">Status</th><th class="px-5 py-3">Requested</th><th class="px-5 py-3">Actions</th>
                             </tr></thead>
-                            <tbody id="staff-bookings-body"><tr><td colspan="7" class="px-5 py-8 text-center text-gray-500">Loading bookings...</td></tr></tbody>
+                            <tbody id="staff-bookings-body"><tr><td colspan="8" class="px-5 py-8 text-center text-gray-500">Loading bookings...</td></tr></tbody>
                         </table>
                     </div>
                 </div>
@@ -653,7 +653,7 @@
 
             const bookingsBody = document.getElementById('staff-bookings-body');
             if (bookingsResult.error) {
-                bookingsBody.innerHTML = '<tr><td colspan="7" class="px-5 py-8 text-center text-red-600">Bookings could not be accessed.</td></tr>';
+                bookingsBody.innerHTML = '<tr><td colspan="8" class="px-5 py-8 text-center text-red-600">Bookings could not be accessed.</td></tr>';
             } else if (bookingsResult.data?.length) {
                 bookingsBody.innerHTML = bookingsResult.data.map((booking) => `
                     <tr class="border-t">
@@ -664,9 +664,16 @@
                         <td class="px-5 py-4">${escapeStaffText(booking.preferred_time)}</td>
                         <td class="px-5 py-4">${escapeStaffText(booking.status)}</td>
                         <td class="px-5 py-4">${formatStaffDate(booking.created_at, true)}</td>
+                        <td class="px-5 py-4">
+                            ${booking.status === 'pending' ? `
+                                <div class="flex flex-wrap gap-2">
+                                    <button type="button" data-booking-id="${escapeStaffText(booking.id)}" data-booking-status="confirmed" class="bg-green-700 hover:bg-green-800 text-white px-3 py-1.5 rounded font-semibold">Confirm</button>
+                                    <button type="button" data-booking-id="${escapeStaffText(booking.id)}" data-booking-status="cancelled" class="bg-red-700 hover:bg-red-800 text-white px-3 py-1.5 rounded font-semibold">Cancel</button>
+                                </div>` : '-'}
+                        </td>
                     </tr>`).join('');
             } else {
-                bookingsBody.innerHTML = '<tr><td colspan="7" class="px-5 py-8 text-center text-gray-500">No online bookings yet.</td></tr>';
+                bookingsBody.innerHTML = '<tr><td colspan="8" class="px-5 py-8 text-center text-gray-500">No online bookings yet.</td></tr>';
             }
 
             const membersBody = document.getElementById('staff-members-body');
@@ -686,6 +693,43 @@
                 membersBody.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-gray-500">No member registrations yet.</td></tr>';
             }
         };
+
+        document.getElementById('staff-bookings-body').addEventListener('click', async (event) => {
+            const button = event.target.closest('button[data-booking-id][data-booking-status]');
+            if (!button) return;
+
+            const bookingId = button.dataset.bookingId;
+            const status = button.dataset.bookingStatus;
+            const statusLabel = status === 'confirmed' ? 'confirm' : 'cancel';
+            if (status === 'cancelled' && !window.confirm('Cancel this booking?')) return;
+
+            const actionButtons = button.parentElement.querySelectorAll('button');
+            actionButtons.forEach((actionButton) => { actionButton.disabled = true; });
+            const { data, error } = await sifraSupabase
+                .from('bookings')
+                .update({ status })
+                .eq('id', bookingId)
+                .eq('status', 'pending')
+                .select('id')
+                .maybeSingle();
+
+            if (error) {
+                const message = document.getElementById('staff-data-error');
+                message.textContent = `Could not ${statusLabel} booking: ${error.message || 'Please try again.'}`;
+                message.classList.remove('hidden');
+                actionButtons.forEach((actionButton) => { actionButton.disabled = false; });
+                return;
+            }
+            if (!data) {
+                const message = document.getElementById('staff-data-error');
+                message.textContent = 'This booking is no longer pending. Refresh the dashboard to see its latest status.';
+                message.classList.remove('hidden');
+                await loadStaffData();
+                return;
+            }
+
+            await loadStaffData();
+        });
 
         const ensureStaffSession = async () => {
             const { data, error } = await sifraSupabase.auth.refreshSession();
