@@ -20,5 +20,5 @@ console.log(result);
 // Output: The sum of 8 and 3 is 11.
 let lastName;
 let language = "JavaScript";
-lastName = "Tembo";
+lastName = "Gio";
 console.log(` My name is ${lastName} and am learning ${language}` );
